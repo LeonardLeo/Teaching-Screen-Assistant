@@ -172,7 +172,7 @@ def capture_region(region: CaptureRegion) -> bytes:
         "height": region.height,
     }
 
-    with mss.mss() as screen:
+    with mss.MSS() as screen:
         screenshot = screen.grab(monitor)
 
     image = Image.frombytes("RGB", screenshot.size, screenshot.rgb)
