@@ -112,20 +112,89 @@ BASE_MODIFIERS = {
 }
 
 
+LOG_RULE = "-" * 64
+_LEVEL_LABELS = {
+    logging.DEBUG: "DBG",
+    logging.INFO: "INF",
+    logging.WARNING: "WRN",
+    logging.ERROR: "ERR",
+    logging.CRITICAL: "CRT",
+}
+_LEVEL_COLORS = {
+    logging.DEBUG: "\033[90m",
+    logging.INFO: "\033[36m",
+    logging.WARNING: "\033[33m",
+    logging.ERROR: "\033[31m",
+    logging.CRITICAL: "\033[35m",
+}
+_RESET = "\033[0m"
+_DIM = "\033[2m"
+_BOLD = "\033[1m"
+
+
+def _configure_console_io() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
+
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+
+        handle = ctypes.windll.kernel32.GetStdHandle(-11)
+        mode = ctypes.c_uint32()
+        if ctypes.windll.kernel32.GetConsoleMode(handle, ctypes.byref(mode)):
+            ctypes.windll.kernel32.SetConsoleMode(handle, mode.value | 0x0004)
+    except Exception:
+        pass
+
+
+class ConsoleFormatter(logging.Formatter):
+    def format(self, record: logging.LogRecord) -> str:
+        label = _LEVEL_LABELS.get(record.levelno, record.levelname[:3])
+        color = _LEVEL_COLORS.get(record.levelno, "")
+        event = getattr(record, "event", "")
+        event_part = f"{event:<8} " if event else ""
+        timestamp = self.formatTime(record, "%H:%M:%S")
+        message = record.getMessage()
+        # Keep banner/rule lines uncluttered.
+        if event == "BANNER" or not message:
+            line = f"{_DIM}{message}{_RESET}"
+        else:
+            line = (
+                f"{_DIM}{timestamp}{_RESET} "
+                f"{color}{_BOLD}{label}{_RESET} "
+                f"{_DIM}{event_part}{_RESET}{message}"
+            )
+        if record.exc_info:
+            line = f"{line}\n{self.formatException(record.exc_info)}"
+        return line
+
+
+class FileFormatter(logging.Formatter):
+    def format(self, record: logging.LogRecord) -> str:
+        label = _LEVEL_LABELS.get(record.levelno, record.levelname[:3])
+        event = getattr(record, "event", "-")
+        timestamp = self.formatTime(record, "%Y-%m-%d %H:%M:%S")
+        line = f"{timestamp} | {label} | {event:<8} | {record.getMessage()}"
+        if record.exc_info:
+            line = f"{line}\n{self.formatException(record.exc_info)}"
+        return line
+
+
 def configure_logging() -> None:
+    _configure_console_io()
     level = getattr(logging, LOG_LEVEL, logging.INFO)
     logger.setLevel(level)
     logger.handlers.clear()
     logger.propagate = False
 
-    formatter = logging.Formatter(
-        fmt="%(asctime)s | %(levelname)s | %(message)s",
-        datefmt="%Y-%m-%d %H:%M:%S",
-    )
-
     console = logging.StreamHandler(sys.stdout)
     console.setLevel(level)
-    console.setFormatter(formatter)
+    console.setFormatter(ConsoleFormatter())
     logger.addHandler(console)
 
     file_handler = RotatingFileHandler(
@@ -135,8 +204,90 @@ def configure_logging() -> None:
         encoding="utf-8",
     )
     file_handler.setLevel(level)
-    file_handler.setFormatter(formatter)
+    file_handler.setFormatter(FileFormatter())
     logger.addHandler(file_handler)
+
+
+def log(level: int, event: str, message: str, *args) -> None:
+    logger.log(level, message, *args, extra={"event": event})
+
+
+def log_info(event: str, message: str, *args) -> None:
+    log(logging.INFO, event, message, *args)
+
+
+def log_warn(event: str, message: str, *args) -> None:
+    log(logging.WARNING, event, message, *args)
+
+
+def log_error(event: str, message: str, *args) -> None:
+    log(logging.ERROR, event, message, *args)
+
+
+def log_exception(event: str, message: str, *args) -> None:
+    logger.exception(message, *args, extra={"event": event})
+
+
+def log_rule() -> None:
+    logger.info(LOG_RULE, extra={"event": "BANNER"})
+
+
+def log_blank() -> None:
+    logger.info("", extra={"event": "BANNER"})
+
+
+def log_section(title: str) -> None:
+    log_blank()
+    log_rule()
+    log_info("SECTION", title)
+    log_rule()
+
+
+def log_step(step: int, total: int, event: str, message: str, *args) -> None:
+    log_info(event, f"[{step}/{total}] {message}", *args)
+
+
+def log_detail(label: str, value: object) -> None:
+    log_info("DETAIL", f"        {label:<12} {value}")
+
+
+def log_answer_block(answer: str) -> None:
+    log_blank()
+    log_rule()
+    log_info("ANSWER", "Model response")
+    log_rule()
+    for line in answer.splitlines() or [answer]:
+        logger.info(line, extra={"event": "ANSWER"})
+    log_rule()
+
+
+def log_startup_banner(*, self_test: bool = False) -> None:
+    log_blank()
+    logger.info("+" + "=" * 62 + "+", extra={"event": "BANNER"})
+    logger.info(
+        "|" + "  Teaching Screen Assistant".ljust(62) + "|",
+        extra={"event": "BANNER"},
+    )
+    logger.info("+" + "=" * 62 + "+", extra={"event": "BANNER"})
+    log_info("START", "Ready" if not self_test else "Self-test mode")
+    log_detail("Model", MODEL)
+    log_detail("Hotkey", HOTKEY)
+    log_detail(
+        "Region",
+        f"left={REGION.left} top={REGION.top} "
+        f"width={REGION.width} height={REGION.height}",
+    )
+    log_detail("Save", SAVE_CAPTURE)
+    log_detail("Log level", LOG_LEVEL)
+    log_detail("Captures", CAPTURE_DIR)
+    log_detail("Log file", LOG_DIR / "app.log")
+    if TELEGRAM_ENABLED:
+        log_detail("Telegram", f"enabled (chat {TELEGRAM_CHAT_ID})")
+    else:
+        log_detail("Telegram", "disabled")
+    if not self_test:
+        log_info("START", "Listening... keep this terminal open (Ctrl+C to stop)")
+    log_rule()
 
 
 def hotkey_token(key, canonical=None):
@@ -197,12 +348,13 @@ def send_telegram(body: str) -> int | None:
 
     text = body.strip()
     if not text:
-        logger.warning("Skipping Telegram: empty message body.")
+        log_warn("TELEGRAM", "Skipping send: empty message body")
         return None
 
     if len(text) > TELEGRAM_MAX_CHARS:
-        logger.warning(
-            "Telegram body truncated from %s to %s characters.",
+        log_warn(
+            "TELEGRAM",
+            "Message truncated from %s to %s characters",
             len(text),
             TELEGRAM_MAX_CHARS,
         )
@@ -236,8 +388,9 @@ def send_telegram(body: str) -> int | None:
         raise RuntimeError(f"Telegram API error: {result}")
 
     message_id = result.get("result", {}).get("message_id")
-    logger.info(
-        "Telegram message sent to chat %s (message_id=%s)",
+    log_info(
+        "TELEGRAM",
+        "Sent to chat %s (message_id=%s)",
         TELEGRAM_CHAT_ID,
         message_id,
     )
@@ -245,23 +398,20 @@ def send_telegram(body: str) -> int | None:
 
 
 def deliver_answer(answer: str) -> None:
-    logger.info("Copying response to clipboard...")
-    pyperclip.copy(answer)
+    log_answer_block(answer)
 
-    print("\n" + "=" * 72)
-    print(answer)
-    print("=" * 72)
-    print("Copied to clipboard. Review it, then paste with Ctrl+V.")
+    pyperclip.copy(answer)
+    log_info("DELIVER", "Copied answer to clipboard")
 
     if TELEGRAM_ENABLED:
         try:
             send_telegram(answer)
-            print(f"Telegram message sent to chat {TELEGRAM_CHAT_ID}.\n")
+            log_info("DELIVER", "Telegram delivery complete")
         except Exception:
-            logger.exception("Failed to send Telegram message.")
-            print("Clipboard OK, but Telegram sending failed. Check logs.\n")
+            log_exception("TELEGRAM", "Telegram delivery failed")
+            log_warn("DELIVER", "Clipboard OK; Telegram failed — see error above")
     else:
-        print()
+        log_info("DELIVER", "Telegram skipped (disabled)")
 
 
 def capture_region(region: CaptureRegion) -> bytes:
@@ -354,7 +504,7 @@ def save_capture_record(
     }
 
     if not SAVE_CAPTURE:
-        logger.info("SAVE_CAPTURE is false; skipping local image/metadata retention.")
+        log_info("SAVE", "SAVE_CAPTURE=false — skipped local retention")
         return metadata
 
     latest_path.write_bytes(image_bytes)
@@ -364,8 +514,9 @@ def save_capture_record(
     with HISTORY_INDEX.open("a", encoding="utf-8") as index_file:
         index_file.write(json.dumps(metadata, separators=(",", ":")) + "\n")
 
-    logger.info(
-        "Saved capture %s (%s) -> %s",
+    log_info(
+        "SAVE",
+        "Stored %s (%s) -> %s",
         capture_id,
         status,
         history_image.relative_to(APP_DIR),
@@ -375,20 +526,25 @@ def save_capture_record(
 
 def process_capture(client: OpenAI) -> None:
     if not processing_lock.acquire(blocking=False):
-        logger.info("A screenshot is already being processed.")
+        log_warn("BUSY", "Already processing a capture — ignoring this trigger")
         return
 
     started_at = utc_now()
     image_bytes = b""
     try:
-        logger.info("Capturing configured screen region...")
+        log_section(f"CAPTURE CYCLE  |  hotkey {HOTKEY}")
+        log_step(1, 4, "CAPTURE", "Grabbing screen region")
         image_bytes = capture_region(REGION)
-        logger.info("Captured %s bytes from region %s", len(image_bytes), asdict(REGION))
+        log_detail("Bytes", len(image_bytes))
+        log_detail("Region", asdict(REGION))
 
-        logger.info("Sending image to the teaching assistant (model=%s)...", MODEL)
+        log_step(2, 4, "MODEL", "Sending image to %s", MODEL)
         answer = analyse_question(client, image_bytes)
         finished_at = utc_now()
+        duration_ms = int((finished_at - started_at).total_seconds() * 1000)
+        log_detail("Latency", f"{duration_ms} ms")
 
+        log_step(3, 4, "SAVE", "Writing latest + history metadata")
         save_capture_record(
             image_bytes,
             status="success",
@@ -397,13 +553,17 @@ def process_capture(client: OpenAI) -> None:
             answer=answer,
         )
 
+        log_step(4, 4, "DELIVER", "Clipboard%s" % (" + Telegram" if TELEGRAM_ENABLED else ""))
         deliver_answer(answer)
-        logger.info("Capture cycle completed successfully.")
+
+        log_rule()
+        log_info("DONE", "Capture cycle finished successfully")
+        log_rule()
 
     except Exception as exc:
         finished_at = utc_now()
         message = f"Teaching Screen Assistant error: {exc}"
-        logger.exception("Capture cycle failed: %s", exc)
+        log_exception("ERROR", "Capture cycle failed: %s", exc)
         if image_bytes:
             try:
                 save_capture_record(
@@ -414,12 +574,15 @@ def process_capture(client: OpenAI) -> None:
                     error=str(exc),
                 )
             except Exception:
-                logger.exception("Failed to persist error capture metadata.")
-        print(f"\n[ERROR] {message}\n")
+                log_exception("SAVE", "Failed to persist error capture metadata")
         try:
             pyperclip.copy(message)
+            log_warn("DELIVER", "Error message copied to clipboard")
         except Exception:
-            logger.exception("Failed to copy error message to clipboard.")
+            log_exception("DELIVER", "Failed to copy error message to clipboard")
+        log_rule()
+        log_error("DONE", "Capture cycle ended with errors")
+        log_rule()
     finally:
         processing_lock.release()
 
@@ -445,7 +608,7 @@ def run_hotkey_listener(on_activate, *, stop_event: threading.Event | None = Non
 
     with keyboard.Listener(on_press=on_press, on_release=on_release) as listener:
         listener_holder["listener"] = listener
-        logger.debug("Hotkey listener started for %s", HOTKEY)
+        logger.debug("Hotkey listener started for %s", HOTKEY, extra={"event": "LISTEN"})
         if stop_event is None:
             listener.join()
             return
@@ -453,7 +616,7 @@ def run_hotkey_listener(on_activate, *, stop_event: threading.Event | None = Non
         while not stop_event.is_set():
             time.sleep(0.05)
         listener.stop()
-        logger.debug("Hotkey listener stopped.")
+        logger.debug("Hotkey listener stopped.", extra={"event": "LISTEN"})
 
 
 def inject_hotkey() -> None:
@@ -478,7 +641,7 @@ def inject_hotkey() -> None:
         else:
             to_press.append(key)
 
-    logger.debug("Injecting hotkey keys: %s", to_press)
+    logger.debug("Injecting hotkey keys: %s", to_press, extra={"event": "TEST"})
     for key in to_press:
         controller.press(key)
     time.sleep(0.05)
@@ -487,7 +650,7 @@ def inject_hotkey() -> None:
 
 
 def self_test(client: OpenAI) -> int:
-    logger.info("Running hotkey self-test (injecting configured hotkey)...")
+    log_section("SELF-TEST  |  injecting hotkey")
     activated = threading.Event()
     stop_event = threading.Event()
     errors: list[BaseException] = []
@@ -495,7 +658,7 @@ def self_test(client: OpenAI) -> int:
     def on_activate() -> None:
         if activated.is_set():
             return
-        logger.info("Hotkey %s detected.", HOTKEY)
+        log_info("HOTKEY", "Detected %s", HOTKEY)
         activated.set()
         try:
             process_capture(client)
@@ -516,13 +679,13 @@ def self_test(client: OpenAI) -> int:
     try:
         inject_hotkey()
     except Exception as exc:
-        logger.error("Failed to inject hotkey: %s", exc)
+        log_error("TEST", "Failed to inject hotkey: %s", exc)
         stop_event.set()
         listener_thread.join(timeout=2)
         return 1
 
     if not activated.wait(5):
-        logger.error("Hotkey listener did not activate after injected keypress.")
+        log_error("TEST", "Hotkey listener did not activate after injected keypress")
         stop_event.set()
         listener_thread.join(timeout=2)
         return 1
@@ -537,10 +700,10 @@ def self_test(client: OpenAI) -> int:
     listener_thread.join(timeout=2)
 
     if errors:
-        logger.error("Capture failed during self-test: %s", errors[0])
+        log_error("TEST", "Capture failed during self-test: %s", errors[0])
         return 1
 
-    logger.info("Self-test passed: hotkey injection + capture pipeline.")
+    log_section("SELF-TEST PASSED")
     return 0
 
 
@@ -557,31 +720,14 @@ def main() -> int:
     validate_configuration()
     client = OpenAI()
 
-    logger.info("Teaching Screen Assistant starting")
-    logger.info("Model: %s", MODEL)
-    logger.info("Hotkey: %s", HOTKEY)
-    logger.info(
-        "Capture region: left=%s top=%s width=%s height=%s",
-        REGION.left,
-        REGION.top,
-        REGION.width,
-        REGION.height,
-    )
-    logger.info("Save captures: %s | Log level: %s", SAVE_CAPTURE, LOG_LEVEL)
-    logger.info("Capture dir: %s | Log file: %s", CAPTURE_DIR, LOG_DIR / "app.log")
-    if TELEGRAM_ENABLED:
-        logger.info("Telegram enabled: chat_id=%s", TELEGRAM_CHAT_ID)
-    else:
-        logger.info("Telegram disabled (set TELEGRAM_ENABLED=true in .env to enable).")
+    log_startup_banner(self_test=args.self_test)
 
     if args.self_test:
-        logger.info("Mode: self-test")
         return self_test(client)
 
-    logger.info("Keep this terminal open. Press Ctrl+C here to stop.")
-
     def on_activate() -> None:
-        logger.info("Hotkey %s detected.", HOTKEY)
+        log_blank()
+        log_info("HOTKEY", "Triggered %s - starting capture worker", HOTKEY)
         threading.Thread(
             target=process_capture,
             args=(client,),
@@ -591,7 +737,9 @@ def main() -> int:
     try:
         run_hotkey_listener(on_activate)
     except KeyboardInterrupt:
-        logger.info("Stopped by user.")
+        log_blank()
+        log_info("STOP", "Stopped by user")
+        log_rule()
         return 0
     return 0
 
