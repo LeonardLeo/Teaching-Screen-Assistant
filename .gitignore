@@ -5,6 +5,10 @@ __pycache__/
 .env
 captures/
 logs/
+memory/
 .DS_Store
 .idea/
 .vscode/
+.pytest_cache/
+tmp*
+.tmp/
