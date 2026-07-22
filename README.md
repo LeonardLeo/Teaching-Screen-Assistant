@@ -1,18 +1,15 @@
 # Teaching Screen Assistant
 
-A small desktop teaching utility that:
+A small desktop utility that:
 
-1. Waits for a deliberate keyboard shortcut.
+1. Waits for a keyboard shortcut.
 2. Captures a configured area of the screen.
 3. Sends the image to an OpenAI vision-capable model.
-4. Copies the resulting teaching explanation to the clipboard.
-5. Prints the response in the terminal for review.
+4. Returns **only the final answer** (copied to the clipboard).
+5. Optionally sends that answer to Telegram.
+6. Logs activity and can keep dated capture history with metadata.
 
 The default shortcut is **Ctrl + Shift + Q**.
-
-> This project is intended for disclosed classroom support. Do not use it for
-> covert monitoring, unauthorized assessments, or capturing private student
-> information.
 
 ## Project structure
 
@@ -26,7 +23,13 @@ teaching-screen-assistant/
 ├── requirements.txt
 ├── run.bat
 ├── run.sh
-└── setup.bat
+├── setup.bat
+├── captures/          # created at runtime (gitignored)
+│   ├── latest_capture.png
+│   ├── history.jsonl
+│   └── history/
+└── logs/              # created at runtime (gitignored)
+    └── app.log
 ```
 
 ## Requirements
@@ -36,6 +39,7 @@ teaching-screen-assistant/
 - Windows, macOS, or Linux
 - Permission for the terminal/Python process to capture the screen and monitor
   global keyboard shortcuts
+- Optional: a Telegram bot token and chat ID for answer delivery
 
 ## Windows setup
 
@@ -43,10 +47,10 @@ teaching-screen-assistant/
 
 1. Extract the project.
 2. Double-click `setup.bat`.
-3. Copy `.env.example` and rename the copy to `.env`.
-4. Open `.env` and replace `replace_with_your_api_key`.
+3. Copy `.env.example` to `.env` if it was not created automatically.
+4. Open `.env` and set `OPENAI_API_KEY`.
 5. Double-click `run.bat`.
-6. Press **Ctrl + Shift + Q** when the question is visible.
+6. Press the configured hotkey when the question is visible.
 
 ### Option B: terminal setup
 
@@ -93,8 +97,7 @@ CAPTURE_HEIGHT=700
 - `CAPTURE_HEIGHT`: height of the captured rectangle
 
 Start with a large rectangle, run the program, press the hotkey, and inspect
-`captures/latest_capture.png`. Adjust the numbers until only the question area
-is included.
+`captures/latest_capture.png`. Adjust until only the question area is included.
 
 For a second monitor positioned to the left of the primary display,
 `CAPTURE_LEFT` may need to be negative.
@@ -114,31 +117,103 @@ HOTKEY=<ctrl>+<alt>+a
 HOTKEY=<f8>
 ```
 
-Choose a shortcut that does not conflict with your teaching platform.
+Choose a shortcut that does not conflict with other apps.
 
-## Privacy controls
+## What the model returns
 
-Set the following to prevent local screenshot retention:
+The model is instructed to think carefully, then return **only the final answer**:
+
+- multiple choice / single choice → the correct option
+- coding challenges → code only
+- short answers → the value only
+- no question visible → a short note that none was found (explanation allowed)
+
+Answers are printed in the terminal and copied to the clipboard. Nothing is
+pasted or submitted automatically. Review before use — vision models can misread
+text, diagrams, or notation.
+
+## Captures and metadata
+
+When `SAVE_CAPTURE=true` (default), each run saves:
+
+| Path | Purpose |
+|------|---------|
+| `captures/latest_capture.png` | Most recent screenshot |
+| `captures/history/<timestamp>_<id>.png` | Dated archive image |
+| `captures/history/<timestamp>_<id>.json` | Sidecar metadata for that capture |
+| `captures/history.jsonl` | Append-only index of all captures |
+
+Metadata includes timestamps, duration, region, model, hotkey, status, and the
+answer or error.
+
+Disable local retention with:
 
 ```env
 SAVE_CAPTURE=false
 ```
 
-Even with local saving disabled, the selected screenshot is still transmitted
-to the configured model provider for processing. Keep the capture region narrow,
-notify participants, and avoid student names, email addresses, grades, chat
-messages, notifications, and other personal information.
+Even with saving disabled, the screenshot is still sent to the model provider.
+`captures/` is gitignored so history does not grow inside the repository.
 
-## How the response is handled
+## Logging
 
-The model response is:
+Logs go to the console and to a rotating file:
 
-- printed in the terminal;
-- copied to the operating-system clipboard;
-- not automatically pasted or submitted.
+```text
+logs/app.log
+```
 
-Review the output before using it. Vision models may misread text, diagrams, or
-mathematical notation.
+Set the level in `.env`:
+
+```env
+LOG_LEVEL=INFO
+```
+
+`logs/` is gitignored.
+
+## Optional Telegram delivery
+
+Answers can also be sent to a Telegram chat.
+
+1. Open [@BotFather](https://t.me/BotFather) in Telegram → `/newbot` → copy the token.
+2. Open your new bot, tap **Start**, and send any message.
+3. Get your chat ID (for example via [@userinfobot](https://t.me/userinfobot), or
+   `https://api.telegram.org/bot<TOKEN>/getUpdates`).
+4. Set in `.env`:
+
+```env
+TELEGRAM_ENABLED=true
+TELEGRAM_BOT_TOKEN=your_bot_token
+TELEGRAM_CHAT_ID=your_chat_id
+```
+
+Clipboard copy still happens when Telegram is enabled. Long answers are truncated
+to Telegram’s message limit (~4096 characters).
+
+## Self-test
+
+To inject the configured hotkey and run one full capture cycle without pressing
+a key:
+
+```powershell
+python app.py --self-test
+```
+
+## Environment reference
+
+| Variable | Description |
+|----------|-------------|
+| `OPENAI_API_KEY` | Required OpenAI API key |
+| `OPENAI_MODEL` | Vision-capable model (default `gpt-4.1-mini`) |
+| `CAPTURE_*` | Screenshot rectangle in screen pixels |
+| `HOTKEY` | pynput hotkey string |
+| `SAVE_CAPTURE` | Save latest + history images/metadata |
+| `LOG_LEVEL` | `DEBUG`, `INFO`, `WARNING`, or `ERROR` |
+| `TELEGRAM_ENABLED` | Send answers to Telegram when `true` |
+| `TELEGRAM_BOT_TOKEN` | Bot token from BotFather |
+| `TELEGRAM_CHAT_ID` | Destination chat ID |
+
+Never commit `.env`. It is excluded through `.gitignore`.
 
 ## Troubleshooting
 
@@ -152,11 +227,19 @@ OPENAI_API_KEY=your_key_here
 
 ### Hotkey does not respond
 
-- Run the terminal normally first, then try as administrator only if required.
+- Confirm the app terminal is still running.
 - Check whether another application uses the same shortcut.
+- On laptops, try **Fn + F-key** if you use a function-key hotkey.
 - On macOS, grant Accessibility permission.
-- On Linux Wayland, global hotkeys or screenshots may be restricted by the
-  desktop environment.
+- On Linux Wayland, global hotkeys or screenshots may be restricted.
+- Run `python app.py --self-test` to verify the capture pipeline.
+
+### Telegram not sending
+
+- Confirm `TELEGRAM_ENABLED=true` and both token and chat ID are set.
+- Message your bot at least once after creating it.
+- Check `logs/app.log` for Telegram API errors.
+- Do not paste bot tokens into chat logs or commits.
 
 ### Clipboard does not work on Linux
 
@@ -182,24 +265,8 @@ cannot be captured.
 Confirm that `OPENAI_MODEL` names a vision-capable model available in your
 OpenAI project.
 
-## GitHub
+## Privacy
 
-From inside the project directory:
-
-```bash
-git init
-git add .
-git commit -m "Initial teaching screen assistant"
-git branch -M main
-git remote add origin YOUR_GITHUB_REPOSITORY_URL
-git push -u origin main
-```
-
-Never commit `.env`. It is excluded through `.gitignore`.
-
-## Responsible classroom use
-
-Use the tool as an instructor aid, not as an invisible answer generator.
-Students and staff should know when AI processing is active. Disable it during
-closed-book or restricted assessments, and follow your institution's privacy,
-data-protection, and academic-integrity policies.
+Keep the capture region narrow. Avoid capturing names, emails, grades, private
+chats, or other personal information you do not intend to send to the model
+provider. Review institutional and local rules before use.
