@@ -65,6 +65,17 @@ HOTKEY = os.getenv("HOTKEY", "<ctrl>+<shift>+q")
 SAVE_CAPTURE = os.getenv("SAVE_CAPTURE", "true").lower() in {"1", "true", "yes", "on"}
 LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO").upper()
 
+TELEGRAM_ENABLED = os.getenv("TELEGRAM_ENABLED", "false").lower() in {
+    "1",
+    "true",
+    "yes",
+    "on",
+}
+TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "").strip()
+# Telegram Bot API hard limit for sendMessage text.
+TELEGRAM_MAX_CHARS = env_int("TELEGRAM_MAX_CHARS", 4096)
+
 SYSTEM_INSTRUCTION = """
 You are answering a question captured from the user's screen. The question may be
 technical, expert-level, a coding challenge, multiple choice, single choice, or
@@ -162,6 +173,95 @@ def validate_configuration() -> None:
 
     if REGION.width <= 0 or REGION.height <= 0:
         raise ValueError("CAPTURE_WIDTH and CAPTURE_HEIGHT must be greater than zero.")
+
+    if TELEGRAM_ENABLED:
+        missing = [
+            name
+            for name, value in (
+                ("TELEGRAM_BOT_TOKEN", TELEGRAM_BOT_TOKEN),
+                ("TELEGRAM_CHAT_ID", TELEGRAM_CHAT_ID),
+            )
+            if not value or value.startswith("replace_with_")
+        ]
+        if missing:
+            raise RuntimeError(
+                "TELEGRAM_ENABLED is true but Telegram config is incomplete. Set: "
+                + ", ".join(missing)
+            )
+
+
+def send_telegram(body: str) -> int | None:
+    """Send body via Telegram Bot API. Returns message_id on success."""
+    if not TELEGRAM_ENABLED:
+        return None
+
+    text = body.strip()
+    if not text:
+        logger.warning("Skipping Telegram: empty message body.")
+        return None
+
+    if len(text) > TELEGRAM_MAX_CHARS:
+        logger.warning(
+            "Telegram body truncated from %s to %s characters.",
+            len(text),
+            TELEGRAM_MAX_CHARS,
+        )
+        text = text[: TELEGRAM_MAX_CHARS - 3] + "..."
+
+    import urllib.error
+    import urllib.request
+
+    payload = json.dumps(
+        {
+            "chat_id": TELEGRAM_CHAT_ID,
+            "text": text,
+            "disable_web_page_preview": True,
+        }
+    ).encode("utf-8")
+    request = urllib.request.Request(
+        f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage",
+        data=payload,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            result = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="replace")
+        raise RuntimeError(f"Telegram API HTTP {exc.code}: {detail}") from exc
+
+    if not result.get("ok"):
+        raise RuntimeError(f"Telegram API error: {result}")
+
+    message_id = result.get("result", {}).get("message_id")
+    logger.info(
+        "Telegram message sent to chat %s (message_id=%s)",
+        TELEGRAM_CHAT_ID,
+        message_id,
+    )
+    return message_id
+
+
+def deliver_answer(answer: str) -> None:
+    logger.info("Copying response to clipboard...")
+    pyperclip.copy(answer)
+
+    print("\n" + "=" * 72)
+    print(answer)
+    print("=" * 72)
+    print("Copied to clipboard. Review it, then paste with Ctrl+V.")
+
+    if TELEGRAM_ENABLED:
+        try:
+            send_telegram(answer)
+            print(f"Telegram message sent to chat {TELEGRAM_CHAT_ID}.\n")
+        except Exception:
+            logger.exception("Failed to send Telegram message.")
+            print("Clipboard OK, but Telegram sending failed. Check logs.\n")
+    else:
+        print()
 
 
 def capture_region(region: CaptureRegion) -> bytes:
@@ -297,13 +397,7 @@ def process_capture(client: OpenAI) -> None:
             answer=answer,
         )
 
-        logger.info("Copying response to clipboard...")
-        pyperclip.copy(answer)
-
-        print("\n" + "=" * 72)
-        print(answer)
-        print("=" * 72)
-        print("Copied to clipboard. Review it, then paste with Ctrl+V.\n")
+        deliver_answer(answer)
         logger.info("Capture cycle completed successfully.")
 
     except Exception as exc:
@@ -475,6 +569,10 @@ def main() -> int:
     )
     logger.info("Save captures: %s | Log level: %s", SAVE_CAPTURE, LOG_LEVEL)
     logger.info("Capture dir: %s | Log file: %s", CAPTURE_DIR, LOG_DIR / "app.log")
+    if TELEGRAM_ENABLED:
+        logger.info("Telegram enabled: chat_id=%s", TELEGRAM_CHAT_ID)
+    else:
+        logger.info("Telegram disabled (set TELEGRAM_ENABLED=true in .env to enable).")
 
     if args.self_test:
         logger.info("Mode: self-test")
