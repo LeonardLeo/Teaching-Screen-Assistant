@@ -1,6 +1,6 @@
 # Teaching Screen Assistant
 
-A Python desktop application for working through questions and material displayed on a computer screen. Capture one or more images, send them to a vision model and ask follow-up questions. Related questions can be grouped into a project, with previous responses stored in a local SQLite database.
+This is a Python tool for studying material on a computer screen. You can capture a diagram or a passage, ask a vision model to explain it, and continue the discussion with follow-up questions. I use SQLite to keep related questions and responses together in projects, so the context from one topic stays separate from another.
 
 ## Setup
 
@@ -53,7 +53,7 @@ All shortcuts can be changed in [`.env.example`](.env.example). To check the con
 
 ## Projects and follow-ups
 
-A project can contain several question groups. Starting a new question keeps it within the current project. Starting a new project archives the previous one and separates its context from the new session.
+A project can contain several question groups. Starting a new question keeps it within the current project. Starting a new project archives the previous one, creates its first question group and switches the active project in one database transaction. If any part of the switch fails, the previous project remains active.
 
 The active group's recent turns and short summaries of earlier groups provide context for follow-ups. Optional model-generated project summaries can be enabled with `MEMORY_SUMMARY_LLM=true`.
 
@@ -86,7 +86,7 @@ Only enable remote control when you intend to share captures or responses with t
 | captures/ | Saved screenshots and capture metadata |
 | logs/ | Application logs and request metrics |
 
-These runtime directories are excluded from Git. Review the retention settings in `.env.example` before use. Turning off screenshot retention does not prevent images from being sent to the configured model, and wiping local data does not remove Telegram chat history. Only capture material you are authorised to share.
+These runtime directories are excluded from Git. Review the retention settings in `.env.example` before use. Turning off screenshot retention does not prevent images from being sent to the configured model, and wiping local data does not remove Telegram chat history. Only capture material you are authorised to share. Use the tool for study and practice, not during assessments where outside assistance is prohibited.
 
 ## Tests
 

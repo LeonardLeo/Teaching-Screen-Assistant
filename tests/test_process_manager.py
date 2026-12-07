@@ -175,3 +175,43 @@ def test_last_allowed_in_batch_open(mgr):
     turn = store.latest_answer_turn(created["group"]["id"])
     # /last must not clobber original telegram threading id
     assert turn["telegram_message_id"] == 99
+
+
+def test_project_switch_rolls_back_on_group_insert_failure(tmp_root, monkeypatch):
+    import sqlite3
+    import pytest
+    from types import SimpleNamespace
+    from assistant.db.store import Store
+
+    store = Store(make_settings(tmp_root).memory_db)
+    try:
+        first = store.create_project("first")
+        ids = iter(["aabbccddeeff", first["group"]["id"]])
+        monkeypatch.setattr("assistant.db.store.uuid.uuid4", lambda: SimpleNamespace(hex=next(ids)))
+        with pytest.raises(sqlite3.IntegrityError):
+            store.create_project("second", archive_active=True)
+        assert store.get_active() == (first["id"], first["group"]["id"])
+        assert store.get_project(first["id"])["status"] == "active"
+        assert store.get_project("aabbccddeeff") is None
+    finally:
+        store.close()
+
+
+def test_project_switch_archives_previous_project(mgr):
+    manager, store, _queue, _settings = mgr
+    first = store.create_project("first")
+    manager.handle(Action(type="new_project", payload={"name": "second"}, source="test"))
+    pid, gid = store.get_active()
+    assert pid != first["id"]
+    assert store.get_project(pid)["name"] == "second"
+    assert store.get_project(first["id"])["status"] == "archived"
+    assert gid != first["group"]["id"]
+
+
+def test_stale_summary_commit_is_ignored(mgr):
+    manager, _store, _queue, _settings = mgr
+    manager._summary_generation = 5
+    manager._summary_inflight = True
+    manager._summary_commit(Action(type="summary_commit", payload={"generation": 4}, source="system"))
+    assert manager._summary_inflight is True
+    assert manager._summary_generation == 5
