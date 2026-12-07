@@ -966,11 +966,8 @@ class ProcessManager:
         )
 
     def _new_project(self, action: Action) -> None:
-        active_p, _ = self.store.get_active()
-        if active_p:
-            self.store.archive_project(active_p)
         name = (action.payload.get("name") or "").strip() or None
-        created = self.store.create_project(name)
+        created = self.store.create_project(name, archive_active=True)
         msg = f"New project: {created['name']} ({created['id']})"
         log_info("SESSION", msg)
         self.notify(msg)
