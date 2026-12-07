@@ -402,7 +402,7 @@ class ProcessManager:
             policy=policy, state=previous, new_turns=new_turns, force=force
         )
         if not ok:
-            log_detail("MEMORY", "Skip LLM summary (%s)", reason)
+            log_detail("MEMORY", f"Skip LLM summary ({reason})")
             return
 
         digests = self.store.prior_group_digests(
@@ -473,7 +473,7 @@ class ProcessManager:
     def _summary_commit(self, action: Action) -> None:
         generation = int(action.payload.get("generation") or 0)
         if generation != self._summary_generation:
-            log_detail("MEMORY", "Ignoring stale summary_commit gen=%s", generation)
+            log_detail("MEMORY", f"Ignoring stale summary_commit gen={generation}")
             return
         self._summary_inflight = False
         project_id = action.payload.get("project_id")
