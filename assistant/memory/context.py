@@ -18,6 +18,8 @@ def pack_context(store, *, project, question_group, budget=8, summary_max_chars=
     summary = (project.get("summary") or "")[:summary_max_chars]
     if summary:
         lines.append("Project summary: " + summary)
-    for digest in store.prior_group_digests(project_id, group_id, limit=min(8, max(0, budget))):
-        lines.append("Earlier question: " + digest[:120])
+    digests = store.prior_group_digests(project_id, group_id, limit=min(8, max(0, budget)))
+    if digests:
+        lines.append("Earlier question groups:")
+        lines.extend("- " + digest[:160] for digest in digests)
     return "\n".join(lines)
