@@ -1,272 +1,100 @@
 # Teaching Screen Assistant
 
-A small desktop utility that:
+A Python desktop application for working through questions and material displayed on a computer screen. Capture one or more images, send them to a vision model and ask follow-up questions. Related questions can be grouped into a project, with previous responses stored in a local SQLite database.
 
-1. Waits for a keyboard shortcut.
-2. Captures a configured area of the screen.
-3. Sends the image to an OpenAI vision-capable model.
-4. Returns **only the final answer** (copied to the clipboard).
-5. Optionally sends that answer to Telegram.
-6. Logs activity and can keep dated capture history with metadata.
+## Setup
 
-The default shortcut is **Ctrl + Shift + Q**.
+Python 3.10 or later is required, along with an OpenAI API key and permission to capture the screen.
 
-## Project structure
-
-```text
-teaching-screen-assistant/
-├── app.py
-├── .env.example
-├── .gitignore
-├── LICENSE
-├── README.md
-├── requirements.txt
-├── run.bat
-├── run.sh
-├── setup.bat
-├── captures/          # created at runtime (gitignored)
-│   ├── latest_capture.png
-│   ├── history.jsonl
-│   └── history/
-└── logs/              # created at runtime (gitignored)
-    └── app.log
-```
-
-## Requirements
-
-- Python 3.10 or newer
-- An OpenAI API key
-- Windows, macOS, or Linux
-- Permission for the terminal/Python process to capture the screen and monitor
-  global keyboard shortcuts
-- Optional: a Telegram bot token and chat ID for answer delivery
-
-## Windows setup
-
-### Option A: automated setup
-
-1. Extract the project.
-2. Double-click `setup.bat`.
-3. Copy `.env.example` to `.env` if it was not created automatically.
-4. Open `.env` and set `OPENAI_API_KEY`.
-5. Double-click `run.bat`.
-6. Press the configured hotkey when the question is visible.
-
-### Option B: terminal setup
+On Windows:
 
 ```powershell
 python -m venv .venv
 .venv\Scripts\activate
-python -m pip install --upgrade pip
 pip install -r requirements.txt
 copy .env.example .env
 notepad .env
 python app.py
 ```
 
-## macOS or Linux setup
+You can also use the included setup and run scripts. On macOS and Linux, activate the virtual environment with `source .venv/bin/activate` and copy the environment file with `cp .env.example .env`. Screen recording and global keyboard shortcuts depend on operating system permissions.
 
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install --upgrade pip
-pip install -r requirements.txt
-cp .env.example .env
-nano .env
-chmod +x run.sh
-./run.sh
-```
-
-On macOS, you may need to grant **Screen Recording** and **Accessibility**
-permissions to Terminal or your Python application.
-
-## Configure the screenshot area
-
-Edit these values in `.env`:
+Set your API key in `.env` and adjust the capture area before starting:
 
 ```env
 CAPTURE_LEFT=200
 CAPTURE_TOP=150
 CAPTURE_WIDTH=1200
 CAPTURE_HEIGHT=700
+CONTROL_MODE=hotkeys
 ```
 
-- `CAPTURE_LEFT`: distance from the left edge of the combined desktop
-- `CAPTURE_TOP`: distance from the top edge
-- `CAPTURE_WIDTH`: width of the captured rectangle
-- `CAPTURE_HEIGHT`: height of the captured rectangle
+Keep credentials out of source control.
 
-Start with a large rectangle, run the program, press the hotkey, and inspect
-`captures/latest_capture.png`. Adjust until only the question area is included.
+## Using the application
 
-For a second monitor positioned to the left of the primary display,
-`CAPTURE_LEFT` may need to be negative.
+Press F8 to capture the configured area. To work with several images, start a batch, capture each image, then close the batch to send them together. Responses can be copied to the clipboard or sent to a configured Telegram chat.
 
-## Change the shortcut
+| Action | Default shortcut |
+| --- | --- |
+| Capture | F8 |
+| Start batch | Ctrl + Shift + B |
+| Send batch | Ctrl + Shift + Enter |
+| Discard batch | Ctrl + Shift + X |
+| New project | Ctrl + Shift + N |
+| New question | Ctrl + Shift + U |
+| Retry | Ctrl + Shift + R |
+| Explain | Ctrl + Shift + E |
+| Status | Ctrl + Shift + I |
+| Cancel | Ctrl + Alt + C |
+| Resend last response | Ctrl + Shift + L |
 
-Edit `HOTKEY` in `.env`:
+All shortcuts can be changed in [`.env.example`](.env.example). To check the configured shortcuts, run `python app.py --check-hotkeys`.
 
-```env
-HOTKEY=<ctrl>+<shift>+q
-```
+## Projects and follow-ups
 
-Examples:
+A project can contain several question groups. Starting a new question keeps it within the current project. Starting a new project archives the previous one and separates its context from the new session.
 
-```env
-HOTKEY=<ctrl>+<alt>+a
-HOTKEY=<f8>
-```
+The active group's recent turns and short summaries of earlier groups provide context for follow-ups. Optional model-generated project summaries can be enabled with `MEMORY_SUMMARY_LLM=true`.
 
-Choose a shortcut that does not conflict with other apps.
+For typed commands, use the interactive terminal or Telegram, depending on the selected control mode.
 
-## What the model returns
+| Terminal | Telegram | Action |
+| --- | --- | --- |
+| `:followup <text>` | Send text | Follow up on a question |
+| `:followup_shot <text>` | /followup_shot | Follow up with a new capture |
+| :note | /note | Store a note |
+| :retry new | /retry_new | Retry with a fresh image |
+| :undo | /undo | Supersede the last answer or note |
+| :rename | /rename | Rename the project |
+| :wipe project CONFIRM | /wipe project CONFIRM | Wipe the active project |
+| :wipe all CONFIRM | /wipe all CONFIRM | Wipe all local projects |
 
-The model is instructed to think carefully, then return **only the final answer**:
+Use `:help` or `/help` for the available commands.
 
-- multiple choice / single choice → the correct option
-- coding challenges → code only
-- short answers → the value only
-- no question visible → a short note that none was found (explanation allowed)
+## Telegram
 
-Answers are printed in the terminal and copied to the clipboard. Nothing is
-pasted or submitted automatically. Review before use — vision models can misread
-text, diagrams, or notation.
+Telegram is optional. To use it, configure your own bot token and chat ID in `.env`, set `TELEGRAM_ENABLED=true` and select `CONTROL_MODE=telegram` or `hybrid`. Messages from other chats are ignored.
 
-## Captures and metadata
+Only enable remote control when you intend to share captures or responses with the configured services.
 
-When `SAVE_CAPTURE=true` (default), each run saves:
+## Local files and privacy
 
-| Path | Purpose |
-|------|---------|
-| `captures/latest_capture.png` | Most recent screenshot |
-| `captures/history/<timestamp>_<id>.png` | Dated archive image |
-| `captures/history/<timestamp>_<id>.json` | Sidecar metadata for that capture |
-| `captures/history.jsonl` | Append-only index of all captures |
+| Location | Contents |
+| --- | --- |
+| memory/assistant.db | Projects, questions, responses and summary state |
+| captures/ | Saved screenshots and capture metadata |
+| logs/ | Application logs and request metrics |
 
-Metadata includes timestamps, duration, region, model, hotkey, status, and the
-answer or error.
+These runtime directories are excluded from Git. Review the retention settings in `.env.example` before use. Turning off screenshot retention does not prevent images from being sent to the configured model, and wiping local data does not remove Telegram chat history. Only capture material you are authorised to share.
 
-Disable local retention with:
-
-```env
-SAVE_CAPTURE=false
-```
-
-Even with saving disabled, the screenshot is still sent to the model provider.
-`captures/` is gitignored so history does not grow inside the repository.
-
-## Logging
-
-Logs go to the console and to a rotating file:
-
-```text
-logs/app.log
-```
-
-Set the level in `.env`:
-
-```env
-LOG_LEVEL=INFO
-```
-
-`logs/` is gitignored.
-
-## Optional Telegram delivery
-
-Answers can also be sent to a Telegram chat.
-
-1. Open [@BotFather](https://t.me/BotFather) in Telegram → `/newbot` → copy the token.
-2. Open your new bot, tap **Start**, and send any message.
-3. Get your chat ID (for example via [@userinfobot](https://t.me/userinfobot), or
-   `https://api.telegram.org/bot<TOKEN>/getUpdates`).
-4. Set in `.env`:
-
-```env
-TELEGRAM_ENABLED=true
-TELEGRAM_BOT_TOKEN=your_bot_token
-TELEGRAM_CHAT_ID=your_chat_id
-```
-
-Clipboard copy still happens when Telegram is enabled. Long answers are truncated
-to Telegram’s message limit (~4096 characters).
-
-## Self-test
-
-To inject the configured hotkey and run one full capture cycle without pressing
-a key:
-
-```powershell
-python app.py --self-test
-```
-
-## Environment reference
-
-| Variable | Description |
-|----------|-------------|
-| `OPENAI_API_KEY` | Required OpenAI API key |
-| `OPENAI_MODEL` | Vision-capable model (default `gpt-4.1-mini`) |
-| `CAPTURE_*` | Screenshot rectangle in screen pixels |
-| `HOTKEY` | pynput hotkey string |
-| `SAVE_CAPTURE` | Save latest + history images/metadata |
-| `LOG_LEVEL` | `DEBUG`, `INFO`, `WARNING`, or `ERROR` |
-| `TELEGRAM_ENABLED` | Send answers to Telegram when `true` |
-| `TELEGRAM_BOT_TOKEN` | Bot token from BotFather |
-| `TELEGRAM_CHAT_ID` | Destination chat ID |
-
-Never commit `.env`. It is excluded through `.gitignore`.
-
-## Troubleshooting
-
-### `OPENAI_API_KEY is missing`
-
-Create `.env` beside `app.py` and add your key:
-
-```env
-OPENAI_API_KEY=your_key_here
-```
-
-### Hotkey does not respond
-
-- Confirm the app terminal is still running.
-- Check whether another application uses the same shortcut.
-- On laptops, try **Fn + F-key** if you use a function-key hotkey.
-- On macOS, grant Accessibility permission.
-- On Linux Wayland, global hotkeys or screenshots may be restricted.
-- Run `python app.py --self-test` to verify the capture pipeline.
-
-### Telegram not sending
-
-- Confirm `TELEGRAM_ENABLED=true` and both token and chat ID are set.
-- Message your bot at least once after creating it.
-- Check `logs/app.log` for Telegram API errors.
-- Do not paste bot tokens into chat logs or commits.
-
-### Clipboard does not work on Linux
-
-Install a clipboard backend:
+## Tests
 
 ```bash
-sudo apt install xclip
+python -m pytest tests -q
+python -m assistant.eval.runner
 ```
 
-or:
+The automated tests use simulated model responses to exercise the request flow, project isolation, queue, summaries and configuration. They do not measure live model accuracy.
 
-```bash
-sudo apt install xsel
-```
-
-### Screenshot is black
-
-Check screen-capture permissions. Some protected or DRM-controlled windows
-cannot be captured.
-
-### Model rejects the request
-
-Confirm that `OPENAI_MODEL` names a vision-capable model available in your
-OpenAI project.
-
-## Privacy
-
-Keep the capture region narrow. Avoid capturing names, emails, grades, private
-chats, or other personal information you do not intend to send to the model
-provider. Review institutional and local rules before use.
+`python app.py --self-test` exercises desktop capture and sends a real model request. Use a non-sensitive test image and check the configured capture area first.
