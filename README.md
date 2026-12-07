@@ -1,8 +1,12 @@
-# Teaching Screen Assistant v2
+# Teaching Screen Assistant
 
-Teaching Screen Assistant captures a selected area of the screen and uses a vision model to discuss the captured material. It supports multiple images, follow-up questions and separate project histories. It can be operated from the desktop or, when configured, through Telegram.
+A Python desktop application for working through questions and material displayed on a computer screen. Capture one or more images, send them to a vision model and ask follow-up questions. Related questions can be grouped into a project, with previous responses stored in a local SQLite database.
 
-## Quick start (Windows)
+## Setup
+
+Python 3.10 or later is required, along with an OpenAI API key and permission to capture the screen.
+
+On Windows:
 
 ```powershell
 python -m venv .venv
@@ -13,137 +17,84 @@ notepad .env
 python app.py
 ```
 
-Or use `setup.bat` / `run.bat`.
+You can also use the included setup and run scripts. On macOS and Linux, activate the virtual environment with `source .venv/bin/activate` and copy the environment file with `cp .env.example .env`. Screen recording and global keyboard shortcuts depend on operating system permissions.
 
-Copy `.env.example` to `.env` on first setup. Keep your API key and any Telegram credentials in the local file.
+Set your API key in `.env` and adjust the capture area before starting:
 
-## Control modes
-
-Set `CONTROL_MODE` in `.env` or pass `--mode`:
-
-| Mode | Capture | Typed follow-ups | Telegram inbound |
-|------|---------|------------------|------------------|
-| `hotkeys` | Hotkeys | Stdin `:commands` (TTY only) | No |
-| `telegram` | Hotkeys + `/capture` | Telegram text/commands | Yes |
-| `hybrid` | Both | Both | Yes (falls back to hotkeys if Telegram is incomplete) |
-
-## Default hotkeys
-
-| Action | Default | `.env` key |
-|--------|---------|------------|
-| Capture / batch add-shot | `F8` | `HOTKEY` |
-| Batch start | `Ctrl+Shift+B` | `HOTKEY_BATCH_START` |
-| Batch close (send) | `Ctrl+Shift+Enter` | `HOTKEY_BATCH_CLOSE` (`<ctrl>+<shift>+<enter>`) |
-| Batch cancel | `Ctrl+Shift+X` | `HOTKEY_BATCH_CANCEL` |
-| New project | `Ctrl+Shift+N` | `HOTKEY_NEW_PROJECT` |
-| New question | `Ctrl+Shift+U` | `HOTKEY_NEW_QUESTION` |
-| Retry | `Ctrl+Shift+R` | `HOTKEY_RETRY` |
-| Explain | `Ctrl+Shift+E` | `HOTKEY_EXPLAIN` |
-| Status | `Ctrl+Shift+I` | `HOTKEY_STATUS` |
-| Cancel | `Ctrl+Alt+C` | `HOTKEY_CANCEL` |
-| Resend last | `Ctrl+Shift+L` | `HOTKEY_LAST` |
-
-Startup validates that configured chords are **internally unique**. Other apps may still bind the same keys (not guaranteed exclusive). Use `python app.py --check-hotkeys` to tap-verify.
-
-## Multi-capture
-
-1. Start batch (`Ctrl+Shift+B` or `/batch`)
-2. Press capture for each shot (up to `BATCH_MAX_IMAGES`)
-3. Close batch to send **all images** in one model call
-4. Or cancel to discard
-
-## Follow-ups & corrections
-
-| Action | Hotkey / command | Behavior |
-|--------|------------------|----------|
-| Text follow-up | `:followup …` / Telegram plain text | Reuses prior images + context |
-| Follow-up + new shot | `:followup_shot …` then capture | Arms wait state (5 min timeout) |
-| Retry | `Ctrl+Shift+R` / `/retry` | Reuses last images; missing files → fresh shot |
-| Retry with new shot | `/retry_new` or `:retry new` | One fresh capture (blocked while batch open) |
-| Explain | `Ctrl+Shift+E` / `/explain` | Short reasoning (only this path) |
-| Undo | `/undo` / `:undo` | Supersedes last answer or note |
-| Last | `Ctrl+Shift+L` / `/last` | Resend last answer (all states) |
-| Cancel | `Ctrl+Alt+C` / `/cancel` | Stop waiting / ignore late LLM result |
-
-## Projects & questions
-
-- **New project** (`Ctrl+Shift+N` / `/newproject`): archives the current project and starts a fresh one (memory for the model does not carry over).
-- **New question** (`Ctrl+Shift+U` / `/newquestion`): new question group in the **same** project; older groups become short digests.
-- **Rename**: `:rename name` / `/rename name`
-- **Wipe**: `/wipe project CONFIRM` or `/wipe all CONFIRM` (CONFIRM required)
-
-## Stdin commands (interactive terminal)
-
-Only when stdin is a TTY:
-
-```text
-:help :status :capture :batch :batchclose :batchcancel
-:followup <text> :followup_shot <text> :note <text>
-:newproject [name] :newquestion :rename <name>
-:retry :retry new :explain :last :cancel :undo
-:wipe project CONFIRM | :wipe all CONFIRM
+```env
+CAPTURE_LEFT=200
+CAPTURE_TOP=150
+CAPTURE_WIDTH=1200
+CAPTURE_HEIGHT=700
+CONTROL_MODE=hotkeys
 ```
 
-## Telegram commands
+Keep credentials out of source control.
 
-`/help` `/status` `/capture` `/batch` `/batchclose` `/batchcancel`  
-`/newproject` `/newquestion` `/rename` `/retry` `/retry_new` `/explain`  
-`/note` `/followup_shot` `/undo` `/last` `/cancel`  
-`/wipe project CONFIRM` `/wipe all CONFIRM`  
+## Using the application
 
-Plain text = follow-up. Reply to a bot answer to thread a correction.
+Press F8 to capture the configured area. To work with several images, start a batch, capture each image, then close the batch to send them together. Responses can be copied to the clipboard or sent to a configured Telegram chat.
 
-**Privacy:** local wipe / retention does **not** delete Telegram chat history.
+| Action | Default shortcut |
+| --- | --- |
+| Capture | F8 |
+| Start batch | Ctrl + Shift + B |
+| Send batch | Ctrl + Shift + Enter |
+| Discard batch | Ctrl + Shift + X |
+| New project | Ctrl + Shift + N |
+| New question | Ctrl + Shift + U |
+| Retry | Ctrl + Shift + R |
+| Explain | Ctrl + Shift + E |
+| Status | Ctrl + Shift + I |
+| Cancel | Ctrl + Alt + C |
+| Resend last response | Ctrl + Shift + L |
 
-## Memory
+All shortcuts can be changed in [`.env.example`](.env.example). To check the configured shortcuts, run `python app.py --check-hotkeys`.
 
-| Piece | Detail |
-|-------|--------|
-| Source of truth | SQLite `memory/assistant.db` (WAL) |
-| Model | `project → question_group → turn` |
-| Context | Active question-group turns first, then prior-group digests (≤120 chars) |
-| Retention | `MEMORY_RETENTION_DAYS` prunes old turns at startup |
-| Artifacts | `captures/` images/JSONL (gitignored; not SoT) |
-| Metrics | `logs/metrics.jsonl` (latency, bytes, optional token usage) |
+## Projects and follow-ups
 
-### Optional LLM project summary
+A project can contain several question groups. Starting a new question keeps it within the current project. Starting a new project archives the previous one and separates its context from the new session.
 
-Set `MEMORY_SUMMARY_LLM=true` to refine project memory in the background after answers:
+The active group's recent turns and short summaries of earlier groups provide context for follow-ups. Optional model-generated project summaries can be enabled with `MEMORY_SUMMARY_LLM=true`.
 
-- Structured fields: headline, topics, working theory, confirmed answers, corrections, risks, next hint
-- Incremental (new turns since last commit), rate-limited, forced on corrections
-- Deterministic seed always written first; LLM failure keeps prior/deterministic text
-- Related knobs: `MEMORY_SUMMARY_MAX_CHARS`, `MEMORY_SUMMARY_MIN_INTERVAL_SECONDS`, `MEMORY_SUMMARY_MIN_NEW_TURNS`, `MEMORY_SUMMARY_MODEL`
+For typed commands, use the interactive terminal or Telegram, depending on the selected control mode.
 
-## Capture region
+| Terminal | Telegram | Action |
+| --- | --- | --- |
+| `:followup <text>` | Send text | Follow up on a question |
+| `:followup_shot <text>` | /followup_shot | Follow up with a new capture |
+| :note | /note | Store a note |
+| :retry new | /retry_new | Retry with a fresh image |
+| :undo | /undo | Supersede the last answer or note |
+| :rename | /rename | Rename the project |
+| :wipe project CONFIRM | /wipe project CONFIRM | Wipe the active project |
+| :wipe all CONFIRM | /wipe all CONFIRM | Wipe all local projects |
 
-`CAPTURE_LEFT` / `TOP` / `WIDTH` / `HEIGHT` define the screenshot rectangle. Startup logs virtual screen bounds and warns if the region is outside. `CAPTURE_DEBUG=true` saves a desktop thumb under `captures/debug/`.
+Use `:help` or `/help` for the available commands.
+
+## Telegram
+
+Telegram is optional. To use it, configure your own bot token and chat ID in `.env`, set `TELEGRAM_ENABLED=true` and select `CONTROL_MODE=telegram` or `hybrid`. Messages from other chats are ignored.
+
+Only enable remote control when you intend to share captures or responses with the configured services.
+
+## Local files and privacy
+
+| Location | Contents |
+| --- | --- |
+| memory/assistant.db | Projects, questions, responses and summary state |
+| captures/ | Saved screenshots and capture metadata |
+| logs/ | Application logs and request metrics |
+
+These runtime directories are excluded from Git. Review the retention settings in `.env.example` before use. Turning off screenshot retention does not prevent images from being sent to the configured model, and wiping local data does not remove Telegram chat history. Only capture material you are authorised to share.
 
 ## Tests
 
-```powershell
-python app.py --self-test
-python app.py --check-hotkeys
+```bash
 python -m pytest tests -q
 python -m assistant.eval.runner
 ```
 
-The automated tests use a simulated model. The desktop self-test requires screen permissions and sends a capture to the configured model. Only use it with material you are authorised to share.
+The automated tests use simulated model responses to exercise the request flow, project isolation, queue, summaries and configuration. They do not measure live model accuracy.
 
-## Architecture
-
-```text
-app.py -> assistant/
-  queue + dispatcher (single writer thread)
-  processes.ProcessManager (idle | batch_open | await_followup_shot | llm_busy)
-  db (SQLite WAL; modes only enqueue Actions)
-  memory (context packer + optional LLM summary)
-  modes (hotkeys / telegram / hybrid)
-  delivery (clipboard → Telegram flags)
-```
-
-## Configuration
-
-Startup rejects invalid capture dimensions, image settings, timeouts and message limits. Review the capture area and local retention settings before use. Keep Telegram disabled unless you intend to send content to that service.
-
-All environment variables are documented in [`.env.example`](.env.example), including control mode, hotkeys, capture, batch/image pipeline, memory/summary, timeouts, logging, and Telegram.
+`python app.py --self-test` exercises desktop capture and sends a real model request. Use a non-sensitive test image and check the configured capture area first.
