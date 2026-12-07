@@ -19,7 +19,6 @@ def utc_now_iso() -> str:
 def serialized(method):
     """Serialize operations on the connection shared with the dispatcher."""
     @wraps(method)
-    @serialized
     def guarded(self, *args, **kwargs):
         with self._lock:
             return method(self, *args, **kwargs)
@@ -93,21 +92,34 @@ class Store:
         self._conn.commit()
 
     @serialized
-    def create_project(self, name: str | None = None) -> dict[str, Any]:
+    def create_project(self, name: str | None = None, *, archive_active: bool = False) -> dict[str, Any]:
         now = utc_now_iso()
         project_id = uuid.uuid4().hex[:12]
         project_name = name or f"project-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')}"
-        self._conn.execute(
-            """
-            INSERT INTO projects(id, name, status, summary, summary_meta_json, created_at, updated_at)
-            VALUES (?,?,?,?,?,?,?)
-            """,
-            (project_id, project_name, "active", "", "{}", now, now),
-        )
-        group = self.create_question_group(project_id)
-        self.set_active(project_id, group["id"])
-        self._conn.commit()
-        return {"id": project_id, "name": project_name, "group": group}
+        group_id = uuid.uuid4().hex[:12]
+        label = f"q-{now[:19]}"
+        with self._conn:
+            if archive_active:
+                active, _ = self.get_active()
+                if active:
+                    self._conn.execute(
+                        "UPDATE projects SET status = 'archived', updated_at = ? WHERE id = ?",
+                        (now, active),
+                    )
+            self._conn.execute(
+                "INSERT INTO projects(id, name, status, summary, summary_meta_json, created_at, updated_at) VALUES (?,?,?,?,?,?,?)",
+                (project_id, project_name, "active", "", "{}", now, now),
+            )
+            self._conn.execute(
+                "INSERT INTO question_groups(id, project_id, created_at, label) VALUES (?,?,?,?)",
+                (group_id, project_id, now, label),
+            )
+            self._conn.execute(
+                "UPDATE active_pointer SET project_id = ?, question_group_id = ? WHERE id = 1",
+                (project_id, group_id),
+            )
+        return {"id": project_id, "name": project_name,
+                "group": {"id": group_id, "project_id": project_id, "created_at": now, "label": label}}
 
     @serialized
     def archive_project(self, project_id: str) -> None:
