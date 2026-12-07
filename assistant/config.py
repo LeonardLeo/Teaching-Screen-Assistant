@@ -199,4 +199,29 @@ def load_settings(*, mode_override: str | None = None) -> Settings:
         log_dir=log_dir,
         memory_dir=memory_dir,
     )
+    validate_settings(settings)
     return settings
+
+
+def validate_settings(settings: Settings) -> None:
+    """Reject invalid limits before the capture or delivery workers start."""
+    checks = (
+        ("CAPTURE_WIDTH", settings.region.width, 1, 16384),
+        ("CAPTURE_HEIGHT", settings.region.height, 1, 16384),
+        ("BATCH_MAX_IMAGES", settings.batch_max_images, 1, 20),
+        ("IMAGE_MAX_EDGE", settings.image_max_edge, 1, 8192),
+        ("IMAGE_JPEG_QUALITY", settings.image_jpeg_quality, 1, 100),
+        ("LLM_TIMEOUT_SECONDS", settings.llm_timeout_seconds, 1, 600),
+        ("FOLLOWUP_SHOT_TIMEOUT_SECONDS", settings.followup_shot_timeout_seconds, 1, 3600),
+        ("TELEGRAM_MAX_CHARS", settings.telegram_max_chars, 4, 4096),
+        ("MEMORY_RECENT_TURNS", settings.memory_recent_turns, 0, 1000),
+        ("MEMORY_RETENTION_DAYS", settings.memory_retention_days, 0, 36500),
+        ("MEMORY_SUMMARY_MAX_CHARS", settings.memory_summary_max_chars, 1, 100000),
+        ("MEMORY_SUMMARY_MIN_INTERVAL_SECONDS", settings.memory_summary_min_interval_seconds, 0, 86400),
+        ("MEMORY_SUMMARY_MIN_NEW_TURNS", settings.memory_summary_min_new_turns, 1, 1000),
+    )
+    for name, value, lower, upper in checks:
+        if not lower <= value <= upper:
+            raise ValueError(f"{name} must be between {lower} and {upper}")
+    if settings.log_level not in {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}:
+        raise ValueError("Invalid LOG_LEVEL")

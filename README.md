@@ -1,6 +1,6 @@
 # Teaching Screen Assistant v2
 
-Desktop vision co-pilot with **project memory**, **multi-screenshot batches**, **follow-ups/corrections**, optional **LLM project summaries**, and three control modes: `hotkeys`, `telegram`, and `hybrid`.
+Teaching Screen Assistant captures a selected area of the screen and uses a vision model to discuss the captured material. It supports multiple images, follow-up questions and separate project histories. It can be operated from the desktop or, when configured, through Telegram.
 
 ## Quick start (Windows)
 
@@ -15,7 +15,7 @@ python app.py
 
 Or use `setup.bat` / `run.bat`.
 
-Copy `.env.example` → `.env` whenever new knobs are added, then re-apply your secrets (`OPENAI_API_KEY`, Telegram token/chat id).
+Copy `.env.example` to `.env` on first setup. Keep your API key and any Telegram credentials in the local file.
 
 ## Control modes
 
@@ -119,7 +119,7 @@ Set `MEMORY_SUMMARY_LLM=true` to refine project memory in the background after a
 
 `CAPTURE_LEFT` / `TOP` / `WIDTH` / `HEIGHT` define the screenshot rectangle. Startup logs virtual screen bounds and warns if the region is outside. `CAPTURE_DEBUG=true` saves a desktop thumb under `captures/debug/`.
 
-## Self-test / unit tests / evals
+## Tests
 
 ```powershell
 python app.py --self-test
@@ -128,7 +128,7 @@ python -m pytest tests -q
 python -m assistant.eval.runner
 ```
 
-Evals are **regression checks** for prompt wiring (stubbed model + pinned `prompt_version`), not live accuracy guarantees.
+The automated tests use a simulated model. The desktop self-test requires screen permissions and sends a capture to the configured model. Only use it with material you are authorised to share.
 
 ## Architecture
 
@@ -143,5 +143,7 @@ app.py -> assistant/
 ```
 
 ## Configuration
+
+Startup rejects invalid capture dimensions, image settings, timeouts and message limits. Review the capture area and local retention settings before use. Keep Telegram disabled unless you intend to send content to that service.
 
 All environment variables are documented in [`.env.example`](.env.example), including control mode, hotkeys, capture, batch/image pipeline, memory/summary, timeouts, logging, and Telegram.

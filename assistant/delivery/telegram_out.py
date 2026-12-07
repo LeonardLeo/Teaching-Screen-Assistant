@@ -18,6 +18,8 @@ def send_telegram(
     body: str,
     max_chars: int = 4096,
 ) -> int | None:
+    if not 4 <= max_chars <= 4096:
+        raise ValueError("max_chars must be between 4 and 4096")
     text = body.strip()
     if not text:
         return None
@@ -49,5 +51,5 @@ def send_telegram(
         raise RuntimeError(_redact_token(str(exc), bot_token)) from None
 
     if not result.get("ok"):
-        raise RuntimeError(f"Telegram API error: {result}")
+        raise RuntimeError("Telegram API returned an unsuccessful response")
     return result.get("result", {}).get("message_id")

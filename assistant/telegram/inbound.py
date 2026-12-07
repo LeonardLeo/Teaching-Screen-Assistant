@@ -78,7 +78,7 @@ class TelegramInbound:
             raise RuntimeError(_redact_token(str(exc), self.bot_token)) from None
 
         if not data.get("ok"):
-            raise RuntimeError(f"getUpdates error: {data}")
+            raise RuntimeError("getUpdates returned an unsuccessful response")
 
         for upd in data.get("result") or []:
             upd_id = int(upd["update_id"])
@@ -95,7 +95,7 @@ class TelegramInbound:
             message = upd.get("message") or {}
             chat = message.get("chat") or {}
             if str(chat.get("id")) != self.chat_id:
-                log_warn("TELEGRAM", "Ignored message from chat %s", chat.get("id"))
+                log_warn("TELEGRAM", "Ignored message from an unconfigured chat")
                 continue
             text = message.get("text") or ""
             reply = message.get("reply_to_message") or {}
