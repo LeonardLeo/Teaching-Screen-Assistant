@@ -1,5 +1,4 @@
 from dataclasses import replace
-from types import SimpleNamespace
 import json
 import pytest
 
@@ -7,7 +6,7 @@ from assistant.config import validate_settings
 from assistant.delivery import telegram_out
 from assistant.telegram.inbound import TelegramInbound
 from assistant.queue import ActionQueue
-from conftest import make_settings
+from tests.conftest import make_settings
 
 
 @pytest.mark.parametrize("field,value", [
