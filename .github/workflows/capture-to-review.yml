@@ -1,0 +1,25 @@
+name: Capture to study notebook verification
+on:
+  push:
+    branches: ['portfolio/verify-capture-to-review']
+  pull_request:
+    paths: ['assistant/review.html','tests/verify_capture_to_review.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r requirements.txt playwright==1.51.0
+      - run: sudo apt-get update && sudo apt-get install -y xvfb xauth xclip
+      - run: python -m playwright install --with-deps chromium
+      - run: xvfb-run -a -s "-screen 0 1280x900x24" python -m tests.verify_capture_to_review
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-study-review
+          path: review-evidence/*.jpg

@@ -8,7 +8,7 @@
 "use strict";
 const data=JSON.parse(document.getElementById("report-data").textContent),$=id=>document.getElementById(id),node=(tag,value,cls)=>{const e=document.createElement(tag);if(value!==undefined)e.textContent=value;if(cls)e.className=cls;return e};
 let selected="",page=0;const size=8;
-$("project").textContent=data.project.name;$("notice").textContent=data.demo?"Illustrative study session generated from a real local test database; responses are examples, not live model output.":"Private local export · read-only snapshot of the selected study project.";
+$("project").textContent=data.project.name;$("notice").textContent=data.demo?(data.demo_note||"Illustrative study session generated from a real local test database; responses are examples, not live model output."):"Private local export · read-only snapshot of the selected study project.";
 $("groups").textContent=data.groups.length;$("turns").textContent=data.turns.length;$("images").textContent=data.turns.reduce((n,t)=>n+(Number(t.image_count)||0),0);
 function groupButton(id,label){const b=node("button",label);b.type="button";b.setAttribute("aria-pressed",String(id===selected));b.onclick=()=>{selected=id;page=0;$("query").value="";$("kind").value="";renderGroups();render()};return b}
 function renderGroups(){$("group-list").replaceChildren(groupButton("","All question groups"),...data.groups.map(g=>groupButton(g.id,g.label||"Question group")))}
