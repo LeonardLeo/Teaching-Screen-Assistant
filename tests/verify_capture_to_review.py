@@ -25,8 +25,7 @@ OUT.mkdir(exist_ok=True)
 def capture(page,name):
     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+2")
     data=page.screenshot(path=str(OUT/(name+".jpg")),type="jpeg",quality=85,full_page=True)
-    encoded=base64.b64encode(data).decode()
-    for i in range(0,len(encoded),6000):print(f"CAPTURE {name} {i} {encoded[i:i+6000]}")
+
 def wait_for(predicate):
     until=time.monotonic()+12
     while time.monotonic()<until:
@@ -129,7 +128,6 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
     page.set_viewport_size({"width":390,"height":844});capture(page,"mobile")
     assert not errors,errors
     # Show actual captured display as distinct evidence.
-    encoded=base64.b64encode((OUT/"captured-desktop.jpg").read_bytes()).decode()
-    for i in range(0,len(encoded),6000):print(f"CAPTURE captured-desktop {i} {encoded[i:i+6000]}")
+
     browser.close()
 print("Actual X11 capture → dispatcher → mocked model → SQLite → CLI export → Chromium review passed")
