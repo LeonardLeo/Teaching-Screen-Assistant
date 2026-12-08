@@ -4,6 +4,10 @@ This is a Python tool for studying material on a computer screen. You can captur
 
 ![Study review workspace showing a question group and its recorded responses](docs/screenshots/study.jpg)
 
+### Captured study material
+
+![Source study material captured through the application on a virtual desktop](docs/screenshots/captured-desktop.jpg)
+
 ### Review saved notes
 
 ![Study notebook filtered to notes](docs/screenshots/notes.jpg)
@@ -12,7 +16,7 @@ This is a Python tool for studying material on a computer screen. You can captur
 
 <img src="docs/screenshots/mobile.jpg" alt="Study review notebook on mobile" width="390">
 
-The screenshots use an illustrative study session generated in a local test database, not live model responses.
+The screenshots show a verified study workflow using real screen capture in a virtual Linux desktop, command dispatch, saved SQLite history and the offline review export. External model responses are simulated during the test. This is a review notebook, not the live capture or chat interface.
 
 ## Study review
 
@@ -24,7 +28,7 @@ python -m assistant.review --list
 python -m assistant.review --project PROJECT_ID --output private-review.html
 ```
 
-Open the generated file locally. The export requires an explicit project and output path, reads SQLite without modifying it, and refuses to overwrite an existing file. The report contains private study text, so keep it local unless you have reviewed the material for sharing. The [browser and data-isolation checks](https://github.com/LeonardLeo/Teaching-Screen-Assistant/actions/runs/48046215155) use a test database.
+Open the generated file locally. The export requires an explicit project and output path, reads SQLite without modifying it, and refuses to overwrite an existing file. The report contains private study text, so keep it local unless you have reviewed the material for sharing. The [capture-to-review integration checks](https://github.com/LeonardLeo/Teaching-Screen-Assistant/actions/runs/48056199076) exercise the real capture and persistence pipeline with simulated model responses.
 
 ## Setup
 
