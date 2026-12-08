@@ -4,7 +4,13 @@ This is a Python tool for studying material on a computer screen. You can captur
 
 ![Study review workspace showing a question group and its recorded responses](docs/screenshots/study.jpg)
 
-[Notes filter](docs/screenshots/notes.jpg) · [Mobile review](docs/screenshots/mobile.jpg)
+### Review saved notes
+
+![Study notebook filtered to notes](docs/screenshots/notes.jpg)
+
+### Mobile review
+
+<img src="docs/screenshots/mobile.jpg" alt="Study review notebook on mobile" width="390">
 
 The screenshots use an illustrative study session generated in a local test database, not live model responses.
 
