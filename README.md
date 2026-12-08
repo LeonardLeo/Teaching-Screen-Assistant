@@ -4,6 +4,10 @@ This is a Python tool for studying material on a computer screen. You can captur
 
 ![Study review workspace showing a question group and its recorded responses](docs/screenshots/study.jpg)
 
+### Captured study material
+
+![Source study material captured through the application on a virtual desktop](docs/screenshots/captured-desktop.jpg)
+
 ### Review saved notes
 
 ![Study notebook filtered to notes](docs/screenshots/notes.jpg)
@@ -24,7 +28,7 @@ python -m assistant.review --list
 python -m assistant.review --project PROJECT_ID --output private-review.html
 ```
 
-Open the generated file locally. The export requires an explicit project and output path, reads SQLite without modifying it, and refuses to overwrite an existing file. The report contains private study text, so keep it local unless you have reviewed the material for sharing. The [capture-to-review integration checks](https://github.com/LeonardLeo/Teaching-Screen-Assistant/actions/workflows/capture-to-review.yml) exercise the real capture and persistence pipeline with simulated model responses.
+Open the generated file locally. The export requires an explicit project and output path, reads SQLite without modifying it, and refuses to overwrite an existing file. The report contains private study text, so keep it local unless you have reviewed the material for sharing. The [capture-to-review integration checks](https://github.com/LeonardLeo/Teaching-Screen-Assistant/actions/runs/48056199076) exercise the real capture and persistence pipeline with simulated model responses.
 
 ## Setup
 
