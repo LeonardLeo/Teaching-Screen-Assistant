@@ -58,10 +58,33 @@ class Client:
 
 with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
     root=Path(tmp);settings=make_settings(root,region=CaptureRegion(0,0,1000,700),llm_timeout_seconds=10)
-    browser=pw.chromium.launch(headless=False,args=["--start-maximized","--window-position=0,0","--window-size=1280,900"])
-    source=browser.new_page(viewport={"width":1200,"height":800})
-    source.set_content('<html><body style="margin:0;background:#f4f1fc;font:30px system-ui;color:#222"><div style="background:#51418a;color:white;padding:45px">Probability study material</div><main style="padding:45px"><h1>Conditional probability</h1><p>P(A | B) = P(A ∩ B) / P(B)</p><p>Restrict the sample space to the given condition.</p></main></body></html>')
-    source.bring_to_front();source.wait_for_timeout(500)
+    from assistant.media.capture import capture_region
+    def display(title,content):
+        program = '''
+import sys
+import tkinter as tk
+root=tk.Tk()
+root.overrideredirect(True)
+root.geometry("1280x900+0+0")
+root.configure(bg="#f4f1fc")
+root.attributes("-topmost", True)
+tk.Label(root,text="PROBABILITY STUDY MATERIAL",bg="#51418a",fg="white",font=("DejaVu Sans",22,"bold"),anchor="w",padx=45,pady=35).pack(fill="x")
+tk.Label(root,text=sys.argv[1],bg="#f4f1fc",fg="#252036",font=("DejaVu Sans",31,"bold"),anchor="w",padx=45,pady=24).pack(fill="x")
+tk.Label(root,text=sys.argv[2],bg="#f4f1fc",fg="#252036",font=("DejaVu Sans",22),anchor="w",justify="left",padx=45,pady=22).pack(fill="x")
+root.update_idletasks()
+root.lift()
+root.mainloop()
+'''
+        child=subprocess.Popen(["/usr/bin/python3","-c",program,title,content])
+        def visible():
+            if child.poll() is not None:raise RuntimeError("Study source display terminated")
+            with Image.open(io.BytesIO(capture_region(settings.region))) as im:
+                return sum(1 for r,g,b in im.convert("RGB").resize((100,70)).getdata() if abs(r-81)<12 and abs(g-65)<12 and abs(b-138)<12)>100
+        try:wait_for(visible)
+        except Exception:
+            child.terminate();child.wait(timeout=5);raise
+        return child
+    source=display("Conditional probability","P(A | B) = P(A ∩ B) / P(B)\\nRestrict the sample space to the given condition.")
     store=Store(settings.memory_db);queue=ActionQueue();client=Client()
     manager=ProcessManager(settings,store,client,queue)
     dispatcher=Dispatcher(queue,manager);dispatcher.start()
@@ -90,8 +113,8 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         wait_for(lambda:count("note")==1)
         send(":newquestion");wait_for(lambda:store.get_active()[1]!=group)
         second=store.get_active()[1]
-        source.set_content('<html><body style="background:#51418a;color:white;font:32px system-ui;padding:50px"><h1>Independent events</h1><p>P(A and B) = P(A) × P(B)</p></body></html>')
-        source.wait_for_timeout(300)
+        source.terminate();source.wait(timeout=5)
+        source=display("Independent events","P(A and B) = P(A) × P(B)")
         send(":capture");wait_for(lambda:count("capture")==1 and manager.state=="idle")
         send(":newproject Unrelated project")
         wait_for(lambda:store.get_active()[0]!=project)
@@ -99,7 +122,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         wait_for(lambda:count("note")==1)
         assert len(client.responses.calls)==3 and client.responses.calls[0]["images"]==1 and client.responses.calls[2]["images"]==1
     finally:
-        dispatcher.stop();store.close();browser.close()
+        dispatcher.stop();store.close();source.terminate();source.wait(timeout=5)
     # Use the actual CLI, not the manually populated demo path.
     path=root/"private-review.html"
     subprocess.run([sys.executable,"-m","assistant.review","--database",str(settings.memory_db),"--project",project,"--output",str(path)],check=True)
