@@ -2,6 +2,24 @@
 
 This is a Python tool for studying material on a computer screen. You can capture a diagram or a passage, ask a vision model to explain it, and continue the discussion with follow-up questions. I use SQLite to keep related questions and responses together in projects, so the context from one topic stays separate from another.
 
+![Study review workspace showing a question group and its recorded responses](docs/screenshots/study.jpg)
+
+[Notes filter](docs/screenshots/notes.jpg) · [Mobile review](docs/screenshots/mobile.jpg)
+
+The screenshots use an illustrative study session generated in a local test database, not live model responses.
+
+## Study review
+
+Review one saved project in a self-contained offline HTML notebook. It provides question-group navigation, searchable notes and answers, kind filters and paginated history without sending data to any service. It does not include captured images or their paths.
+
+```bash
+python -m assistant.review --demo --output demo-review.html
+python -m assistant.review --list
+python -m assistant.review --project PROJECT_ID --output private-review.html
+```
+
+Open the generated file locally. The export requires an explicit project and output path, reads SQLite without modifying it, and refuses to overwrite an existing file. The report contains private study text, so keep it local unless you have reviewed the material for sharing. The [browser and data-isolation checks](https://github.com/LeonardLeo/Teaching-Screen-Assistant/actions/runs/48046215155) use a test database.
+
 ## Setup
 
 Python 3.10 or later is required, along with an OpenAI API key and permission to capture the screen.
